@@ -41,7 +41,6 @@ const activeTerminal = computed(() => {
   if (!tab || tab.type === 'editor' || tab.connected === false) return null
   return tab
 })
-
 onMounted(async () => {
   try {
     await snippetsStore.loadSnippets()
@@ -132,6 +131,9 @@ function runSnippet(snippet: QuickCommand) {
     sessionID: tab.id,
     data: snippet.command.endsWith('\n') ? snippet.command : `${snippet.command}\r`,
   })
+  void snippetsStore.recordRun(snippet.id).catch((error) => {
+    console.error('Failed to record snippet run:', error)
+  })
 }
 
 function previewCommand(command: string) {
@@ -151,22 +153,27 @@ function previewCommand(command: string) {
     <div class="flex-1 overflow-y-auto p-3">
       <NEmpty v-if="!snippetsStore.loading && snippetsStore.snippets.length === 0" :description="t('snippets.empty')" size="small" />
       <div v-else class="snippet-grid">
-        <div v-for="snippet in snippetsStore.snippets" :key="snippet.id" class="snippet-card" @dblclick="runSnippet(snippet)">
-          <button class="snippet-icon" :title="t('snippets.run')" @click="runSnippet(snippet)">
+        <div
+          v-for="snippet in snippetsStore.snippets"
+          :key="snippet.id"
+          class="snippet-card"
+          @dblclick="runSnippet(snippet)"
+        >
+          <button class="snippet-icon" :title="t('snippets.run')" @click.stop="runSnippet(snippet)">
             <IconBraces :width="18" :height="18" />
           </button>
-          <div class="min-w-0 flex-1">
+          <div class="snippet-content">
             <div class="snippet-name">{{ snippet.name }}</div>
             <div class="snippet-command">{{ previewCommand(snippet.command) }}</div>
           </div>
           <div class="snippet-actions">
-            <button class="snippet-action-btn" :title="t('snippets.run')" @click="runSnippet(snippet)">
+            <button class="snippet-action-btn" :title="t('snippets.run')" @click.stop="runSnippet(snippet)">
               <IconPlay :width="13" :height="13" />
             </button>
-            <button class="snippet-action-btn" :title="t('common.edit')" @click="openEdit(snippet)">
+            <button class="snippet-action-btn" :title="t('common.edit')" @click.stop="openEdit(snippet)">
               <IconPencil :width="13" :height="13" />
             </button>
-            <button class="snippet-action-btn danger" :title="t('common.delete')" @click="deleteSnippet(snippet)">
+            <button class="snippet-action-btn danger" :title="t('common.delete')" @click.stop="deleteSnippet(snippet)">
               <IconTrash2 :width="13" :height="13" />
             </button>
           </div>
@@ -195,6 +202,7 @@ function previewCommand(command: string) {
         </NInputGroup>
       </template>
     </NModal>
+
   </div>
 </template>
 
@@ -206,6 +214,7 @@ function previewCommand(command: string) {
 }
 
 .snippet-card {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -221,6 +230,11 @@ function previewCommand(command: string) {
 .snippet-card:hover {
   background: var(--hover-overlay);
   border-color: var(--border-color);
+}
+
+.snippet-content {
+  min-width: 0;
+  flex: 1;
 }
 
 .snippet-icon {
@@ -258,15 +272,25 @@ function previewCommand(command: string) {
 }
 
 .snippet-actions {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
   align-items: center;
   gap: 2px;
   opacity: 0;
+  pointer-events: none;
+  padding: 3px;
+  background: var(--bg-tertiary);
+  border-radius: 5px;
   transition: opacity 0.15s ease;
 }
 
 .snippet-card:hover .snippet-actions {
   opacity: 1;
+  pointer-events: auto;
+  background: var(--bg-secondary);
 }
 
 .snippet-action-btn {
@@ -290,4 +314,5 @@ function previewCommand(command: string) {
 .snippet-action-btn.danger:hover {
   color: var(--color-error);
 }
+
 </style>

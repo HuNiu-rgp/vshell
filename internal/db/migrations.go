@@ -39,6 +39,7 @@ func (db *DB) migrate() error {
 			command TEXT NOT NULL,
 			connection_id TEXT,
 			sort_order INTEGER DEFAULT 0,
+			run_count INTEGER DEFAULT 0,
 			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
 			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 		)`,
@@ -76,6 +77,7 @@ func (db *DB) migrate() error {
 	additive := []string{
 		`ALTER TABLE port_forwards ADD COLUMN name TEXT`,
 		`ALTER TABLE connections ADD COLUMN remark TEXT`,
+		`ALTER TABLE quick_commands ADD COLUMN run_count INTEGER DEFAULT 0`,
 	}
 	for _, m := range additive {
 		db.Exec(m) // ignore errors

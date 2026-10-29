@@ -8,6 +8,7 @@ type QuickCommand struct {
 	Command      string    `json:"command"`
 	ConnectionID *string   `json:"connection_id"`
 	SortOrder    int       `json:"sort_order"`
+	RunCount     int       `json:"run_count"`
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

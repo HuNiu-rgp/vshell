@@ -21,6 +21,44 @@ export enum AuthType {
     AuthInteractive = "interactive",
 };
 
+export class BatchScriptResult {
+    "connection_id": string;
+    "connection_name": string;
+    "host": string;
+    "output": string;
+    "error"?: string;
+    "success": boolean;
+
+    /** Creates a new BatchScriptResult instance. */
+    constructor($$source: Partial<BatchScriptResult> = {}) {
+        if (!("connection_id" in $$source)) {
+            this["connection_id"] = "";
+        }
+        if (!("connection_name" in $$source)) {
+            this["connection_name"] = "";
+        }
+        if (!("host" in $$source)) {
+            this["host"] = "";
+        }
+        if (!("output" in $$source)) {
+            this["output"] = "";
+        }
+        if (!("success" in $$source)) {
+            this["success"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new BatchScriptResult instance from a string or object.
+     */
+    static createFrom($$source: any = {}): BatchScriptResult {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new BatchScriptResult($$parsedSource as Partial<BatchScriptResult>);
+    }
+}
+
 export class Connection {
     "id": string;
     "group_id": string | null;
@@ -362,6 +400,7 @@ export class QuickCommand {
     "command": string;
     "connection_id": string | null;
     "sort_order": number;
+    "run_count": number;
     "created_at": time$0.Time;
     "updated_at": time$0.Time;
 
@@ -381,6 +420,9 @@ export class QuickCommand {
         }
         if (!("sort_order" in $$source)) {
             this["sort_order"] = 0;
+        }
+        if (!("run_count" in $$source)) {
+            this["run_count"] = 0;
         }
         if (!("created_at" in $$source)) {
             this["created_at"] = null;

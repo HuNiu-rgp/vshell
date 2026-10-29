@@ -151,6 +151,10 @@ export function ImportSSHConfigHosts(patterns: string[]): $CancellablePromise<vo
     return $Call.ByID(4221413695, patterns);
 }
 
+export function IncrementQuickCommandRunCount(id: string): $CancellablePromise<void> {
+    return $Call.ByID(1484072258, id);
+}
+
 export function IsConnectionConfigEncrypted(filePath: string): $CancellablePromise<boolean> {
     return $Call.ByID(3226245909, filePath);
 }
@@ -262,6 +266,12 @@ export function RenameSSHKey(oldName: string, newName: string): $CancellableProm
     return $Call.ByID(867475454, oldName, newName);
 }
 
+export function RunScriptOnConnections(batchID: string, connectionIDs: string[], command: string): $CancellablePromise<models$0.BatchScriptResult[]> {
+    return $Call.ByID(2387948073, batchID, connectionIDs, command).then(($result: any) => {
+        return $$createType22($result);
+    });
+}
+
 export function SFTPCancelTransfers(): $CancellablePromise<void> {
     return $Call.ByID(2767088298);
 }
@@ -280,7 +290,7 @@ export function SFTPDownload(connectionID: string, remotePath: string, localPath
 
 export function SFTPReadDir(connectionID: string, path: string): $CancellablePromise<sftp$0.FileInfo[]> {
     return $Call.ByID(3242100799, connectionID, path).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType24($result);
     });
 }
 
@@ -410,5 +420,7 @@ const $$createType17 = $models.SSHKeyInfo.createFrom;
 const $$createType18 = $Create.Array($$createType17);
 const $$createType19 = $models.SSHConfigEntry.createFrom;
 const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = sftp$0.FileInfo.createFrom;
+const $$createType21 = models$0.BatchScriptResult.createFrom;
 const $$createType22 = $Create.Array($$createType21);
+const $$createType23 = sftp$0.FileInfo.createFrom;
+const $$createType24 = $Create.Array($$createType23);

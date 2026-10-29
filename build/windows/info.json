@@ -1,10 +1,10 @@
 {
 	"fixed": {
-		"file_version": "1.2.8"
+		"file_version": "1.2.15"
 	},
 	"info": {
 		"0000": {
-			"ProductVersion": "1.2.8",
+			"ProductVersion": "1.2.15",
 			"CompanyName": "vShell",
 			"FileDescription": "SSH Client Management Tool",
 			"LegalCopyright": "(c) 2025, vShell",

@@ -134,6 +134,7 @@ watch(
       await Promise.all([sshKeyStore.loadKeys(), proxyStore.loadProxies()])
       if (props.editConnection) {
         const c = props.editConnection
+        passwordVisible.value = false
         form.value = {
           id: c.id,
           name: c.name,
@@ -151,10 +152,19 @@ watch(
         useProxy.value = !!c.proxy_addr
         keySource.value = 'manual'
         selectedKeyName.value = null
+        if (form.value.authType === AuthType.AuthPassword || form.value.authType === AuthType.AuthInteractive) {
+          try {
+            form.value.password = await GetPassword(c.id)
+            passwordVisible.value = true
+          } catch (e) {
+            console.warn('Failed to read saved password:', e)
+          }
+        }
         if (form.value.authType === AuthType.AuthPrivateKey) {
           await restoreManagedKeySelection(c.id)
         }
       } else {
+        passwordVisible.value = false
         form.value = newFormData()
         if (props.defaultGroupID) {
           form.value.groupID = props.defaultGroupID
@@ -292,9 +302,6 @@ async function handleSave() {
       <NFormItem :label="t('common.username')">
         <NInput v-model:value="form.username" :placeholder="t('connection.usernamePlaceholder')" />
       </NFormItem>
-      <NFormItem :label="t('connection.remark')">
-        <NInput v-model:value="form.remark" :placeholder="t('connection.remarkPlaceholder')" />
-      </NFormItem>
       <NFormItem :label="t('connection.authType')">
         <NSelect v-model:value="form.authType" :options="authTypeOptions" />
       </NFormItem>
@@ -366,6 +373,9 @@ async function handleSave() {
             <IconPlus :width="14" :height="14" />
           </NButton>
         </div>
+      </NFormItem>
+      <NFormItem :label="t('connection.remark')">
+        <NInput v-model:value="form.remark" :placeholder="t('connection.remarkPlaceholder')" />
       </NFormItem>
     </NForm>
     <template #footer>

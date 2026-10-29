@@ -15,6 +15,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -588,10 +590,10 @@ func (a *AppService) ListQuickCommands(connectionID *string) ([]models.QuickComm
 	var args []any
 
 	if connectionID != nil {
-		query = "SELECT id, name, command, connection_id, sort_order FROM quick_commands WHERE connection_id = ? OR connection_id IS NULL ORDER BY sort_order"
+		query = "SELECT id, name, command, connection_id, sort_order, run_count FROM quick_commands WHERE connection_id = ? OR connection_id IS NULL ORDER BY run_count DESC, sort_order ASC, name ASC"
 		args = []any{*connectionID}
 	} else {
-		query = "SELECT id, name, command, connection_id, sort_order FROM quick_commands WHERE connection_id IS NULL ORDER BY sort_order"
+		query = "SELECT id, name, command, connection_id, sort_order, run_count FROM quick_commands WHERE connection_id IS NULL ORDER BY run_count DESC, sort_order ASC, name ASC"
 	}
 
 	rows, err := a.db.Query(query, args...)
@@ -603,7 +605,7 @@ func (a *AppService) ListQuickCommands(connectionID *string) ([]models.QuickComm
 	var cmds []models.QuickCommand
 	for rows.Next() {
 		var cmd models.QuickCommand
-		if err := rows.Scan(&cmd.ID, &cmd.Name, &cmd.Command, &cmd.ConnectionID, &cmd.SortOrder); err != nil {
+		if err := rows.Scan(&cmd.ID, &cmd.Name, &cmd.Command, &cmd.ConnectionID, &cmd.SortOrder, &cmd.RunCount); err != nil {
 			return nil, err
 		}
 		cmds = append(cmds, cmd)
@@ -626,6 +628,129 @@ func (a *AppService) UpdateQuickCommand(cmd models.QuickCommand) error {
 func (a *AppService) DeleteQuickCommand(id string) error {
 	_, err := a.db.Exec("DELETE FROM quick_commands WHERE id = ?", id)
 	return err
+}
+
+func (a *AppService) IncrementQuickCommandRunCount(id string) error {
+	result, err := a.db.Exec(
+		"UPDATE quick_commands SET run_count = run_count + 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
+		id,
+	)
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected == 0 {
+		return fmt.Errorf("quick command %s not found", id)
+	}
+	return nil
+}
+
+func (a *AppService) RunScriptOnConnections(batchID string, connectionIDs []string, command string) ([]models.BatchScriptResult, error) {
+	if strings.TrimSpace(batchID) == "" {
+		return nil, fmt.Errorf("batch ID cannot be empty")
+	}
+	if strings.TrimSpace(command) == "" {
+		return nil, fmt.Errorf("script cannot be empty")
+	}
+	if len(connectionIDs) == 0 {
+		return nil, fmt.Errorf("select at least one connection")
+	}
+
+	uniqueIDs := make([]string, 0, len(connectionIDs))
+	seen := make(map[string]struct{}, len(connectionIDs))
+	for _, connectionID := range connectionIDs {
+		if connectionID == "" {
+			continue
+		}
+		if _, exists := seen[connectionID]; exists {
+			continue
+		}
+		seen[connectionID] = struct{}{}
+		uniqueIDs = append(uniqueIDs, connectionID)
+	}
+	if len(uniqueIDs) == 0 {
+		return nil, fmt.Errorf("select at least one connection")
+	}
+
+	results := make([]models.BatchScriptResult, len(uniqueIDs))
+	connections := make([]*models.Connection, len(uniqueIDs))
+	for i, connectionID := range uniqueIDs {
+		conn, loadErr := a.getConnectionByID(connectionID)
+		if loadErr != nil {
+			results[i] = models.BatchScriptResult{
+				ConnectionID:   connectionID,
+				ConnectionName: connectionID,
+				Error:          loadErr.Error(),
+			}
+			continue
+		}
+		results[i] = models.BatchScriptResult{
+			ConnectionID:   conn.ID,
+			ConnectionName: conn.Name,
+			Host:           fmt.Sprintf("%s:%d", conn.Host, conn.Port),
+		}
+		if proxyErr := a.resolveConnectionProxy(conn); proxyErr != nil {
+			results[i].Error = proxyErr.Error()
+			continue
+		}
+		connections[i] = conn
+	}
+
+	emitProgress := func(result models.BatchScriptResult, status string, data string, errText string) {
+		a.wailsApp.Event.Emit("batch-script:progress", map[string]any{
+			"batchID":        batchID,
+			"connectionID":   result.ConnectionID,
+			"connectionName": result.ConnectionName,
+			"host":           result.Host,
+			"status":         status,
+			"data":           data,
+			"error":          errText,
+		})
+	}
+
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 5)
+	for i, conn := range connections {
+		if conn == nil {
+			emitProgress(results[i], "failed", "", results[i].Error)
+			continue
+		}
+		wg.Add(1)
+		go func(index int, connection *models.Connection) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			emitProgress(results[index], "connecting", "", "")
+			if ensureErr := a.sshManager.EnsureClient(connection); ensureErr != nil {
+				results[index].Error = ensureErr.Error()
+				emitProgress(results[index], "failed", "", results[index].Error)
+				return
+			}
+			emitProgress(results[index], "running", "", "")
+			output, execErr := a.sshManager.ExecOnConnectionStreaming(
+				connection.ID,
+				command,
+				60*time.Second,
+				func(chunk string) {
+					emitProgress(results[index], "output", chunk, "")
+				},
+			)
+			results[index].Output = output
+			if execErr != nil {
+				results[index].Error = execErr.Error()
+				emitProgress(results[index], "failed", "", results[index].Error)
+				return
+			}
+			results[index].Success = true
+			emitProgress(results[index], "success", "", "")
+		}(i, conn)
+	}
+	wg.Wait()
+	return results, nil
 }
 
 // --- Port Forwarding ---

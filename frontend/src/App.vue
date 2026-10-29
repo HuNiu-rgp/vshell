@@ -46,6 +46,7 @@ const appThemeVars = computed(() => createAppThemeVars(selectedTerminalTheme.val
 const naiveTheme = computed(() => appThemeVars.value.isDark ? darkTheme : null)
 const themeIcon = computed(() => appThemeVars.value.isDark ? IconMoon : IconSun)
 const localeLabel = computed(() => settings.localeCode === 'zh-CN' ? 'EN' : '中')
+const isMacOS = navigator.platform.toLowerCase().includes('mac')
 
 const naiveThemeOverrides = computed<GlobalThemeOverrides>(() => {
   const vars = appThemeVars.value
@@ -322,32 +323,36 @@ onUnmounted(() => {
     <NMessageProvider>
       <NDialogProvider>
         <div class="flex flex-col w-screen h-screen overflow-hidden bg-[var(--bg-primary)]">
-          <!-- Title bar -->
-          <div
-            class="h-[30px] flex items-center justify-center px-2 bg-[var(--bg-tertiary)] shrink-0 relative overflow-hidden"
-            style="-webkit-app-region: drag"
+          <!-- Combined title and activity bar -->
+          <ActivityBar
+            :mac-titlebar="isMacOS"
             @dblclick="Window.ToggleMaximise()"
+            @open-settings="showSettings = true"
+            @show-sidebar="sidebarVisible = true"
+            @toggle-sidebar="sidebarVisible = !sidebarVisible"
           >
-            <span class="text-xs font-semibold text-[var(--text-primary)]">vShell</span>
-            <div class="absolute right-2 flex items-center gap-[2px]" style="-webkit-app-region: no-drag">
+            <template #title>
+              <span class="text-xs font-semibold text-[var(--text-primary)]">vShell</span>
+            </template>
+            <template #window-actions>
               <button
-                class="bg-transparent border-none text-[var(--text-secondary)] text-[11px] cursor-pointer px-2 py-[2px] rounded-[3px] transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
+                class="w-9 h-8 flex-center bg-transparent border-none text-[var(--text-secondary)] cursor-pointer rounded-[var(--border-radius)] transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
                 :title="appThemeVars.isDark ? t('settings.light') : t('settings.dark')"
                 @click="handleThemeToggle"
               ><component :is="themeIcon" :width="14" :height="14" /></button>
               <button
-                class="bg-transparent border-none text-[var(--text-secondary)] text-[11px] cursor-pointer px-2 py-[2px] rounded-[3px] transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
+                class="min-w-8 h-8 flex-center bg-transparent border-none text-[var(--text-secondary)] text-[11px] cursor-pointer px-1 rounded-[var(--border-radius)] transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
                 :title="t('settings.language')"
                 @click="handleLocaleSelect(settings.localeCode === 'zh-CN' ? 'en' : 'zh-CN')"
               >{{ localeLabel }}</button>
-            </div>
+            </template>
             <!-- Connection progress bar -->
             <div
               v-if="connectionStore.connecting"
               class="absolute bottom-0 h-[2px] animate-connecting-bar"
-              style="left: 48px; right: 0; width: auto;"
+              style="left: 0; right: 0; width: auto;"
             />
-          </div>
+          </ActivityBar>
 
           <div
             v-if="geoIPDownloading"
@@ -357,13 +362,6 @@ onUnmounted(() => {
           </div>
 
           <div class="flex flex-1 min-h-0">
-            <!-- Activity Bar -->
-            <ActivityBar
-              @open-settings="showSettings = true"
-              @show-sidebar="sidebarVisible = true"
-              @toggle-sidebar="sidebarVisible = !sidebarVisible"
-            />
-
             <!-- Main Area: Sidebar + Terminal + Bottom Panel -->
             <div class="flex-1 flex flex-col min-w-0 p-1.5">
               <div class="flex flex-1 min-h-0">

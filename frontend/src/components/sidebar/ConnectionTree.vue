@@ -16,11 +16,13 @@ import IconDownload from '~icons/lucide/download'
 import IconUpload from '~icons/lucide/upload'
 import IconSearch from '~icons/lucide/search'
 import IconPanelLeftClose from '~icons/lucide/panel-left-close'
+import IconSquareTerminal from '~icons/lucide/square-terminal'
 import { useConnectionStore } from '../../stores/connection'
 import { useTerminalStore } from '../../stores/terminal'
 import { LookupIPCountry } from '../../../bindings/vshell/internal/app/appservice'
 import { countryForIPv4, flagForCountry } from '../../utils/ipCountry'
 import ConnectionFormModal from './ConnectionFormModal.vue'
+import BatchScriptModal from './BatchScriptModal.vue'
 import type { Connection } from '../../types'
 
 const countryCacheStorageKey = 'vshell:host-countries'
@@ -33,6 +35,7 @@ const message = useMessage()
 const dialog = useDialog()
 const loading = ref(true)
 const showModal = ref(false)
+const showBatchScriptModal = ref(false)
 const editConn = ref<Connection | null>(null)
 const defaultGroupID = ref<string | null>(null)
 const expandedKeys = ref<string[]>([])
@@ -152,6 +155,40 @@ function isGroupKey(key: string): boolean {
   return connectionStore.groups.some(g => g.id === key)
 }
 
+const groupConnectionCounts = computed(() => {
+  const directCounts = new Map<string, number>()
+  const childGroups = new Map<string, string[]>()
+  const totals = new Map<string, number>()
+
+  for (const group of connectionStore.groups) {
+    directCounts.set(group.id, 0)
+    childGroups.set(group.id, [])
+  }
+  for (const connection of connectionStore.connections) {
+    if (connection.group_id && directCounts.has(connection.group_id)) {
+      directCounts.set(connection.group_id, (directCounts.get(connection.group_id) || 0) + 1)
+    }
+  }
+  for (const group of connectionStore.groups) {
+    if (group.parent_id && childGroups.has(group.parent_id)) {
+      childGroups.get(group.parent_id)!.push(group.id)
+    }
+  }
+
+  const countGroup = (groupID: string, ancestors = new Set<string>()): number => {
+    if (totals.has(groupID)) return totals.get(groupID)!
+    if (ancestors.has(groupID)) return directCounts.get(groupID) || 0
+    const nextAncestors = new Set(ancestors).add(groupID)
+    const total = (directCounts.get(groupID) || 0)
+      + (childGroups.get(groupID) || []).reduce((sum, childID) => sum + countGroup(childID, nextAncestors), 0)
+    totals.set(groupID, total)
+    return total
+  }
+
+  for (const group of connectionStore.groups) countGroup(group.id)
+  return totals
+})
+
 const treeData = computed<TreeOption[]>(() => {
   const groups = connectionStore.groups
   const query = normalizedSearchQuery.value
@@ -236,6 +273,7 @@ function renderLabel({ option }: { option: TreeOption }) {
   if (isGroupKey(key)) {
     return h('div', { class: 'conn-label group-label' }, [
       h('span', { class: 'conn-name' }, option.label as string),
+      h('span', { class: 'group-count' }, String(groupConnectionCounts.value.get(key) || 0)),
       h('span', { class: 'conn-actions flex gap-[2px]' }, [
         h('button', {
           class: 'conn-hover-btn',
@@ -324,7 +362,15 @@ function saveCountryCache() {
 }
 
 function nodeProps({ option }: { option: TreeOption }) {
-  if (isGroupKey(option.key as string)) return {}
+  if (isGroupKey(option.key as string)) {
+    return {
+      onClick: (e: MouseEvent) => {
+        const target = e.target as HTMLElement
+        if (target.closest('.n-tree-node-switcher, .conn-actions')) return
+        toggleGroup(option.key as string)
+      },
+    }
+  }
   return {
     onClick: () => {
       scheduleConnectionEdit(option.key as string)
@@ -338,6 +384,13 @@ function nodeProps({ option }: { option: TreeOption }) {
       openConnectionContextMenu(option.key as string, e)
     },
   }
+}
+
+function toggleGroup(groupID: string) {
+  if (normalizedSearchQuery.value) return
+  expandedKeys.value = expandedKeys.value.includes(groupID)
+    ? expandedKeys.value.filter(key => key !== groupID)
+    : [...expandedKeys.value, groupID]
 }
 
 function clearConnectionClickTimer() {
@@ -728,6 +781,9 @@ async function handleDrop({ node, dragNode, dropPosition }: TreeDropInfo) {
         <NButton size="tiny" quaternary @click="emit('collapseSidebar')" :title="t('common.collapse')">
           <IconPanelLeftClose :width="14" :height="14" />
         </NButton>
+        <NButton size="tiny" quaternary @click="showBatchScriptModal = true" :title="t('batchScript.title')">
+          <IconSquareTerminal :width="14" :height="14" />
+        </NButton>
         <NButton size="tiny" quaternary :loading="transferringConfig" @click="handleImportConfigs" :title="t('connection.importConfigs')">
           <IconUpload :width="14" :height="14" />
         </NButton>
@@ -849,6 +905,11 @@ async function handleDrop({ node, dragNode, dropPosition }: TreeDropInfo) {
     />
 
     <ConnectionFormModal v-model:show="showModal" :edit-connection="editConn" :defaultGroupID="defaultGroupID" />
+    <BatchScriptModal
+      v-model:show="showBatchScriptModal"
+      :connections="connectionStore.connections"
+      :groups="connectionStore.groups"
+    />
 
     <NModal v-model:show="showMoveModal" preset="card" :title="t('connection.moveConnection')" style="width: 360px" :mask-closable="false">
       <NSelect v-model:value="moveTargetGroupID" :options="moveGroupOptions" />
@@ -967,6 +1028,30 @@ async function handleDrop({ node, dragNode, dropPosition }: TreeDropInfo) {
   flex-direction: row;
   align-items: center;
   gap: 8px;
+}
+
+.tree-content :deep(.group-label) {
+  flex-direction: row;
+  align-items: center;
+  min-width: 0;
+  padding-right: 6px;
+}
+
+.tree-content :deep(.group-label .conn-name) {
+  min-width: 0;
+}
+
+.tree-content :deep(.group-count) {
+  flex-shrink: 0;
+  margin-left: 7px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.tree-content :deep(.n-tree-node-content:hover .group-count),
+.tree-content :deep(.n-tree-node--selected .group-count) {
+  opacity: 0;
 }
 
 .tree-content :deep(.conn-open-cursor-wrap) {

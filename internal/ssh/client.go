@@ -2,6 +2,7 @@ package ssh
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"net"
@@ -371,6 +372,36 @@ func (m *Manager) ResizeWindow(sessionID string, rows, cols int) error {
 
 // ExecOnConnection runs a command on a new temporary session using the existing client.
 func (m *Manager) ExecOnConnection(connectionID string, cmd string) (string, error) {
+	return m.ExecOnConnectionWithTimeout(connectionID, cmd, 60*time.Second)
+}
+
+func (m *Manager) ExecOnConnectionWithTimeout(connectionID string, cmd string, timeout time.Duration) (string, error) {
+	return m.ExecOnConnectionStreaming(connectionID, cmd, timeout, nil)
+}
+
+type commandOutputCollector struct {
+	mu       sync.Mutex
+	buffer   bytes.Buffer
+	onOutput func(string)
+}
+
+func (c *commandOutputCollector) Write(p []byte) (int, error) {
+	c.mu.Lock()
+	n, err := c.buffer.Write(p)
+	c.mu.Unlock()
+	if n > 0 && c.onOutput != nil {
+		c.onOutput(string(p[:n]))
+	}
+	return n, err
+}
+
+func (c *commandOutputCollector) String() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.buffer.String()
+}
+
+func (m *Manager) ExecOnConnectionStreaming(connectionID string, cmd string, timeout time.Duration, onOutput func(string)) (string, error) {
 	m.mu.RLock()
 	client, ok := m.clients[connectionID]
 	m.mu.RUnlock()
@@ -385,11 +416,24 @@ func (m *Manager) ExecOnConnection(connectionID string, cmd string) (string, err
 	}
 	defer sess.Close()
 
-	out, err := sess.CombinedOutput(cmd)
-	if err != nil {
-		return string(out), fmt.Errorf("exec %q: %w", cmd, err)
+	collector := &commandOutputCollector{onOutput: onOutput}
+	sess.Stdout = collector
+	sess.Stderr = collector
+	done := make(chan error, 1)
+	go func() {
+		done <- sess.Run(cmd)
+	}()
+
+	select {
+	case runErr := <-done:
+		if runErr != nil {
+			return collector.String(), fmt.Errorf("exec %q: %w", cmd, runErr)
+		}
+		return collector.String(), nil
+	case <-time.After(timeout):
+		_ = sess.Close()
+		return collector.String(), fmt.Errorf("exec timed out after %s", timeout)
 	}
-	return string(out), nil
 }
 
 // EnsureClient ensures an SSH TCP connection exists for the given connection,
@@ -408,7 +452,11 @@ func (m *Manager) EnsureClient(conn *models.Connection) error {
 	}
 
 	addr := fmt.Sprintf("%s:%d", conn.Host, conn.Port)
-	client, err := ssh.Dial("tcp", addr, config)
+	if conn.JumpHostID != nil && *conn.JumpHostID != "" {
+		return fmt.Errorf("jump host connections not yet implemented")
+	}
+
+	client, err := m.dialSSH(conn, addr, config)
 	if err != nil {
 		return fmt.Errorf("dial %s: %w", addr, err)
 	}

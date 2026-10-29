@@ -52,6 +52,7 @@ export interface QuickCommand {
   command: string
   connection_id: string | null
   sort_order: number
+  run_count: number
 }
 
 export interface ProxyConfig {

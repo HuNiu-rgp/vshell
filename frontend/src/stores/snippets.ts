@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import {
   CreateQuickCommand,
   DeleteQuickCommand,
+  IncrementQuickCommandRunCount,
   ListQuickCommands,
   UpdateQuickCommand,
 } from '../../bindings/vshell/internal/app/appservice'
@@ -29,6 +30,7 @@ export const useSnippetsStore = defineStore('snippets', () => {
         command: item.command || '',
         connection_id: item.connection_id || null,
         sort_order: item.sort_order || 0,
+        run_count: item.run_count || 0,
       }))
     } finally {
       loading.value = false
@@ -62,6 +64,23 @@ export const useSnippetsStore = defineStore('snippets', () => {
     await loadSnippets()
   }
 
+  async function recordRun(id: string) {
+    const snippet = snippets.value.find(item => item.id === id)
+    if (!snippet) return
+    snippet.run_count += 1
+    snippets.value = [...snippets.value].sort((a, b) =>
+      b.run_count - a.run_count
+      || a.sort_order - b.sort_order
+      || a.name.localeCompare(b.name),
+    )
+    try {
+      await IncrementQuickCommandRunCount(id)
+    } catch (error) {
+      await loadSnippets()
+      throw error
+    }
+  }
+
   return {
     snippets,
     loading,
@@ -69,5 +88,6 @@ export const useSnippetsStore = defineStore('snippets', () => {
     createSnippet,
     updateSnippet,
     deleteSnippet,
+    recordRun,
   }
 })

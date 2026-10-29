@@ -3,6 +3,7 @@
 
 export {
     AuthType,
+    BatchScriptResult,
     Connection,
     ConnectionForm,
     ForwardType,
