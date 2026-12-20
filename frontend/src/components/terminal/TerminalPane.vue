@@ -10,6 +10,7 @@ import { useConnectionStore } from '../../stores/connection'
 import { useSFTPStore } from '../../stores/sftp'
 import XTerminal from './XTerminal.vue'
 import EditorTab from './EditorTab.vue'
+import MonitorPanel from '../monitor/MonitorPanel.vue'
 import { useTerminalManager } from '../../composables/useTerminalManager'
 
 const { t } = useI18n()
@@ -271,6 +272,13 @@ function getContextOptions(): DropdownOption[] {
       { label: t('tab.openCurrentDir'), key: 'openCurrentDir', disabled: disconnected },
     )
   }
+  if (tab.connectionID) {
+    options.push(
+      { type: 'divider', key: 'server-tools' },
+      { label: t('monitor.viewMetrics'), key: 'overview', disabled: disconnected },
+      { label: t('monitor.viewProcesses'), key: 'processes', disabled: disconnected },
+    )
+  }
   return options
 }
 
@@ -278,6 +286,21 @@ function handleContextSelect(action: string) {
   const tab = terminalStore.tabs.find(t => t.id === ctxTabID.value)
   if (!tab) return
   switch (action) {
+    case 'overview':
+    case 'processes': {
+      if (!tab.connectionID || !tab.connected) break
+      const id = `monitor:${action}:${tab.connectionID}`
+      if (terminalStore.tabs.some(item => item.id === id)) {
+        terminalStore.activeTabID = id
+      } else {
+        terminalStore.addTab({
+          id, type: 'editor', connectionID: '',
+          title: `${tab.title} · ${t(action === 'overview' ? 'monitor.overview' : 'monitor.processes')}`,
+          monitorConnectionID: tab.connectionID, monitorView: action,
+        })
+      }
+      break
+    }
     case 'reconnect':
       handleReconnect(tab)
       break
@@ -358,7 +381,10 @@ function handleContextSelect(action: string) {
           class="absolute inset-0 invisible pointer-events-none"
           :class="{ '!visible !pointer-events-auto': tab.id === terminalStore.activeTabID }"
         >
-          <XTerminal v-if="tab.type !== 'editor'" :sessionID="tab.id" />
+          <div v-if="tab.type !== 'editor'" class="h-full" @contextmenu.stop.prevent="onTabContextMenu($event, tab)">
+            <XTerminal :sessionID="tab.id" />
+          </div>
+          <MonitorPanel v-else-if="tab.monitorView" :connection-id="tab.monitorConnectionID" :view="tab.monitorView" />
           <EditorTab v-else :tab="tab" />
         </div>
       </div>

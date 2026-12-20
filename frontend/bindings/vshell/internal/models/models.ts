@@ -9,6 +9,99 @@ import { Create as $Create } from "@wailsio/runtime";
 // @ts-ignore: Unused imports
 import * as time$0 from "../../../time/models.js";
 
+export class AIChatMessage {
+    "role": string;
+    "content": string;
+
+    /** Creates a new AIChatMessage instance. */
+    constructor($$source: Partial<AIChatMessage> = {}) {
+        if (!("role" in $$source)) {
+            this["role"] = "";
+        }
+        if (!("content" in $$source)) {
+            this["content"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AIChatMessage instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AIChatMessage {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AIChatMessage($$parsedSource as Partial<AIChatMessage>);
+    }
+}
+
+export class AIConfig {
+    "auth_mode": string;
+    "api_key_set": boolean;
+    "api_key"?: string;
+    "base_url": string;
+    "model": string;
+    "chatgpt_connected": boolean;
+    "chatgpt_email"?: string;
+    "chatgpt_plan_enabled": boolean;
+
+    /** Creates a new AIConfig instance. */
+    constructor($$source: Partial<AIConfig> = {}) {
+        if (!("auth_mode" in $$source)) {
+            this["auth_mode"] = "";
+        }
+        if (!("api_key_set" in $$source)) {
+            this["api_key_set"] = false;
+        }
+        if (!("base_url" in $$source)) {
+            this["base_url"] = "";
+        }
+        if (!("model" in $$source)) {
+            this["model"] = "";
+        }
+        if (!("chatgpt_connected" in $$source)) {
+            this["chatgpt_connected"] = false;
+        }
+        if (!("chatgpt_plan_enabled" in $$source)) {
+            this["chatgpt_plan_enabled"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AIConfig instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AIConfig {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AIConfig($$parsedSource as Partial<AIConfig>);
+    }
+}
+
+export class AIModelOption {
+    "label": string;
+    "value": string;
+
+    /** Creates a new AIModelOption instance. */
+    constructor($$source: Partial<AIModelOption> = {}) {
+        if (!("label" in $$source)) {
+            this["label"] = "";
+        }
+        if (!("value" in $$source)) {
+            this["value"] = "";
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new AIModelOption instance from a string or object.
+     */
+    static createFrom($$source: any = {}): AIModelOption {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new AIModelOption($$parsedSource as Partial<AIModelOption>);
+    }
+}
+
 export enum AuthType {
     /**
      * The Go zero value for the underlying type of the enum.

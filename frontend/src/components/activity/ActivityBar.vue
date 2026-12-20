@@ -9,6 +9,7 @@ import IconActivity from '~icons/lucide/activity'
 import IconFolder from '~icons/lucide/folder'
 import IconArrowLeftRight from '~icons/lucide/arrow-left-right'
 import IconSettings from '~icons/lucide/settings'
+import IconBot from '~icons/lucide/bot'
 import type { SidebarView } from '../../stores/layout'
 
 defineProps<{
@@ -106,6 +107,15 @@ function selectSidebar(view: SidebarView) {
     <div class="flex-1" />
 
     <div class="flex items-center gap-[2px] h-full" style="-webkit-app-region: no-drag">
+      <button
+        class="w-9 h-8 flex-center bg-transparent border-none rounded-[var(--border-radius)] cursor-pointer text-[var(--text-secondary)] relative transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
+        :class="{ '!text-[var(--color-primary)]': layout.aiChatVisible }"
+        @click="layout.toggleAIChat()"
+        title="AI Assistant"
+      >
+        <IconBot :width="19" :height="19" />
+        <span v-if="layout.aiChatVisible" class="absolute left-2 right-2 bottom-0 h-[2px] bg-[var(--color-primary)] rounded-t-[2px]" />
+      </button>
       <button
         class="w-9 h-8 flex-center bg-transparent border-none rounded-[var(--border-radius)] cursor-pointer text-[var(--text-secondary)] relative transition-colors duration-150 hover:text-[var(--text-primary)] hover:bg-[var(--hover-overlay)]"
         :class="{ '!text-[var(--color-primary)]': layout.activeBottomTool === 'sftp' }"

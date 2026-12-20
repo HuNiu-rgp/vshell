@@ -10,6 +10,7 @@ import IconSun from '~icons/lucide/sun'
 import IconMoon from '~icons/lucide/moon'
 import ActivityBar from './components/activity/ActivityBar.vue'
 import ConnectionTree from './components/sidebar/ConnectionTree.vue'
+import QuickConnect from './components/sidebar/QuickConnect.vue'
 import SnippetsPanel from './components/snippets/SnippetsPanel.vue'
 import ProxyPanel from './components/proxy/ProxyPanel.vue'
 import KeyManagementPanel from './components/keys/KeyManagementPanel.vue'
@@ -17,6 +18,7 @@ import SSHConfigPanel from './components/config/SSHConfigPanel.vue'
 import PortForwardPanel from './components/panels/PortForwardPanel.vue'
 import TerminalPane from './components/terminal/TerminalPane.vue'
 import BottomPanel from './components/panels/BottomPanel.vue'
+import AIChatPanel from './components/ai/AIChatPanel.vue'
 import DraggableDivider from './components/common/DraggableDivider.vue'
 import SettingsModal from './components/settings/SettingsModal.vue'
 import { useSettingsStore } from './stores/settings'
@@ -37,7 +39,7 @@ const terminalStore = useTerminalStore()
 const connectionStore = useConnectionStore()
 const { focusTerminal } = useTerminalManager()
 
-const sidebarVisible = ref(true)
+const sidebarVisible = ref(false)
 const showSettings = ref(false)
 const geoIPDownloading = ref(false)
 
@@ -363,45 +365,61 @@ onUnmounted(() => {
 
           <div class="flex flex-1 min-h-0">
             <!-- Main Area: Sidebar + Terminal + Bottom Panel -->
-            <div class="flex-1 flex flex-col min-w-0 p-1.5">
-              <div class="flex flex-1 min-h-0">
-                <!-- Sidebar -->
-                <template v-if="sidebarVisible">
-                  <div class="shrink-0 overflow-hidden rounded-[var(--border-radius)] bg-[var(--bg-secondary)]" :style="{ width: layout.sidebarWidth + 'px' }">
-                    <ConnectionTree v-if="layout.activeSidebar === 'connections'" @collapse-sidebar="sidebarVisible = false" />
-                    <SnippetsPanel v-else-if="layout.activeSidebar === 'snippets'" />
-                    <ProxyPanel v-else-if="layout.activeSidebar === 'proxies'" />
-                    <KeyManagementPanel v-else-if="layout.activeSidebar === 'keys'" />
-                    <SSHConfigPanel v-else-if="layout.activeSidebar === 'ssh-config'" />
-                    <PortForwardPanel v-else-if="layout.activeSidebar === 'port-forward'" />
-                  </div>
-                  <DraggableDivider
-                    direction="vertical"
-                    :modelValue="layout.sidebarWidth"
-                    @update:modelValue="(v: number) => layout.setSidebarWidth(v)"
-                    :min="200"
-                    :max="500"
-                  />
-                </template>
+            <div class="flex-1 flex min-w-0 p-1.5">
+              <div class="flex-1 flex flex-col min-w-0">
+                <div class="flex flex-1 min-h-0">
+                  <!-- Sidebar -->
+                  <template v-if="sidebarVisible">
+                    <div class="shrink-0 overflow-hidden rounded-[var(--border-radius)] bg-[var(--bg-secondary)]" :style="{ width: layout.sidebarWidth + 'px' }">
+                      <ConnectionTree v-if="layout.activeSidebar === 'connections'" @collapse-sidebar="sidebarVisible = false" />
+                      <SnippetsPanel v-else-if="layout.activeSidebar === 'snippets'" />
+                      <ProxyPanel v-else-if="layout.activeSidebar === 'proxies'" />
+                      <KeyManagementPanel v-else-if="layout.activeSidebar === 'keys'" />
+                      <SSHConfigPanel v-else-if="layout.activeSidebar === 'ssh-config'" />
+                      <PortForwardPanel v-else-if="layout.activeSidebar === 'port-forward'" />
+                    </div>
+                    <DraggableDivider
+                      direction="vertical"
+                      :modelValue="layout.sidebarWidth"
+                      @update:modelValue="(v: number) => layout.setSidebarWidth(v)"
+                      :min="200"
+                      :max="500"
+                    />
+                  </template>
 
-                <!-- Terminal -->
-                <div class="flex-1 min-w-0 min-h-0 overflow-hidden rounded-[var(--border-radius)] bg-[var(--bg-secondary)]">
-                  <TerminalPane />
+                  <!-- Terminal -->
+                  <div class="flex-1 min-w-0 min-h-0 overflow-hidden rounded-[var(--border-radius)] bg-[var(--bg-secondary)]">
+                    <TerminalPane />
+                  </div>
                 </div>
+
+                <!-- Bottom Panel -->
+                <template v-if="layout.bottomAnyVisible">
+                  <DraggableDivider
+                    direction="horizontal"
+                    :modelValue="layout.bottomPanelHeight"
+                    @update:modelValue="(v: number) => layout.setBottomPanelHeight(v)"
+                    :min="80"
+                    :max="600"
+                    :invert="true"
+                  />
+                  <div class="overflow-hidden bg-[var(--bg-secondary)] rounded-t-[var(--border-radius)]" :style="{ height: layout.bottomPanelHeight + 'px', flexShrink: 0, minHeight: 0 }">
+                    <BottomPanel />
+                  </div>
+                </template>
               </div>
 
-              <!-- Bottom Panel -->
-              <template v-if="layout.bottomAnyVisible">
+              <template v-if="layout.aiChatVisible">
                 <DraggableDivider
-                  direction="horizontal"
-                  :modelValue="layout.bottomPanelHeight"
-                  @update:modelValue="(v: number) => layout.setBottomPanelHeight(v)"
-                  :min="80"
-                  :max="600"
+                  direction="vertical"
+                  :modelValue="layout.aiChatWidth"
+                  @update:modelValue="(v: number) => layout.setAIChatWidth(v)"
+                  :min="300"
+                  :max="700"
                   :invert="true"
                 />
-                <div class="overflow-hidden bg-[var(--bg-secondary)] rounded-t-[var(--border-radius)]" :style="{ height: layout.bottomPanelHeight + 'px', flexShrink: 0, minHeight: 0 }">
-                  <BottomPanel />
+                <div class="shrink-0 min-h-0 overflow-hidden" :style="{ width: layout.aiChatWidth + 'px' }">
+                  <AIChatPanel />
                 </div>
               </template>
             </div>
@@ -409,6 +427,7 @@ onUnmounted(() => {
         </div>
 
         <SettingsModal v-model:show="showSettings" />
+        <QuickConnect />
       </NDialogProvider>
     </NMessageProvider>
   </NConfigProvider>

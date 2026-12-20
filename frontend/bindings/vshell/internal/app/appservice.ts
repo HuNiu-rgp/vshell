@@ -19,6 +19,14 @@ import * as sftp$0 from "../sftp/models.js";
 // @ts-ignore: Unused imports
 import * as $models from "./models.js";
 
+export function CancelAIChat(requestID: string): $CancellablePromise<void> {
+    return $Call.ByID(2421658583, requestID);
+}
+
+export function ClearAIAPIKey(): $CancellablePromise<void> {
+    return $Call.ByID(3879695867);
+}
+
 export function ConnectSSH(connectionID: string): $CancellablePromise<string> {
     return $Call.ByID(3171932001, connectionID);
 }
@@ -109,6 +117,12 @@ export function GenerateSSHKey(name: string, keyType: string, bits: number, comm
     return $Call.ByID(1376428699, name, keyType, bits, comment, passphrase);
 }
 
+export function GetAIConfig(): $CancellablePromise<models$0.AIConfig> {
+    return $Call.ByID(696480479).then(($result: any) => {
+        return $$createType3($result);
+    });
+}
+
 export function GetGeoIPDownloadURL(): $CancellablePromise<string> {
     return $Call.ByID(2814757042);
 }
@@ -119,6 +133,22 @@ export function GetHomeDir(): $CancellablePromise<string> {
 
 export function GetLocalTerminalCwd(sessionID: string): $CancellablePromise<string> {
     return $Call.ByID(3646802752, sessionID);
+}
+
+/**
+ * GetMonitorDetails reads a fixed set of Linux diagnostics without elevating privileges.
+ */
+export function GetMonitorDetails(connectionID: string): $CancellablePromise<{ [_ in string]?: string }> {
+    return $Call.ByID(531873475, connectionID).then(($result: any) => {
+        return $$createType4($result);
+    });
+}
+
+/**
+ * GetMonitorReport only accepts predefined, read-only diagnostics.
+ */
+export function GetMonitorReport(connectionID: string, source: string, period: string, severity: string): $CancellablePromise<string> {
+    return $Call.ByID(2082314957, connectionID, source, period, severity);
 }
 
 export function GetPassword(id: string): $CancellablePromise<string> {
@@ -134,13 +164,13 @@ export function GetPrivateKey(id: string): $CancellablePromise<string> {
  */
 export function GetSSHConfigImportCandidates(): $CancellablePromise<$models.SSHConfigImportCandidate[]> {
     return $Call.ByID(3643830274).then(($result: any) => {
-        return $$createType4($result);
+        return $$createType6($result);
     });
 }
 
 export function ImportConnectionConfigs(filePath: string, password: string): $CancellablePromise<$models.ConnectionImportResult> {
     return $Call.ByID(2284970839, filePath, password).then(($result: any) => {
-        return $$createType5($result);
+        return $$createType7($result);
     });
 }
 
@@ -161,49 +191,55 @@ export function IsConnectionConfigEncrypted(filePath: string): $CancellablePromi
 
 export function ListAllPortForwards(): $CancellablePromise<models$0.PortForward[]> {
     return $Call.ByID(4070239221).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
+    });
+}
+
+export function ListChatGPTModels(): $CancellablePromise<models$0.AIModelOption[]> {
+    return $Call.ByID(3259291546).then(($result: any) => {
+        return $$createType10($result);
     });
 }
 
 export function ListConnections(): $CancellablePromise<models$0.Connection[]> {
     return $Call.ByID(2436681430).then(($result: any) => {
-        return $$createType7($result);
+        return $$createType11($result);
     });
 }
 
 export function ListGroups(): $CancellablePromise<models$0.Group[]> {
     return $Call.ByID(494692261).then(($result: any) => {
-        return $$createType9($result);
+        return $$createType13($result);
     });
 }
 
 export function ListLocalDir(dirPath: string): $CancellablePromise<$models.LocalFileInfo[]> {
     return $Call.ByID(1378612327, dirPath).then(($result: any) => {
-        return $$createType11($result);
+        return $$createType15($result);
     });
 }
 
 export function ListPortForwards(connectionID: string): $CancellablePromise<models$0.PortForward[]> {
     return $Call.ByID(3400329328, connectionID).then(($result: any) => {
-        return $$createType6($result);
+        return $$createType8($result);
     });
 }
 
 export function ListProxies(): $CancellablePromise<models$0.ProxyConfig[]> {
     return $Call.ByID(1445895299).then(($result: any) => {
-        return $$createType13($result);
+        return $$createType17($result);
     });
 }
 
 export function ListQuickCommands(connectionID: string | null): $CancellablePromise<models$0.QuickCommand[]> {
     return $Call.ByID(3567644202, connectionID).then(($result: any) => {
-        return $$createType15($result);
+        return $$createType19($result);
     });
 }
 
 export function ListRunningPortForwards(): $CancellablePromise<string[]> {
     return $Call.ByID(3835552541).then(($result: any) => {
-        return $$createType16($result);
+        return $$createType20($result);
     });
 }
 
@@ -212,7 +248,7 @@ export function ListRunningPortForwards(): $CancellablePromise<string[]> {
  */
 export function ListSSHKeys(): $CancellablePromise<$models.SSHKeyInfo[]> {
     return $Call.ByID(3301404409).then(($result: any) => {
-        return $$createType18($result);
+        return $$createType22($result);
     });
 }
 
@@ -240,7 +276,7 @@ export function ReadLocalFileContent(localPath: string): $CancellablePromise<str
  */
 export function ReadSSHConfig(): $CancellablePromise<$models.SSHConfigEntry[]> {
     return $Call.ByID(3639124279).then(($result: any) => {
-        return $$createType20($result);
+        return $$createType24($result);
     });
 }
 
@@ -268,7 +304,7 @@ export function RenameSSHKey(oldName: string, newName: string): $CancellableProm
 
 export function RunScriptOnConnections(batchID: string, connectionIDs: string[], command: string): $CancellablePromise<models$0.BatchScriptResult[]> {
     return $Call.ByID(2387948073, batchID, connectionIDs, command).then(($result: any) => {
-        return $$createType22($result);
+        return $$createType26($result);
     });
 }
 
@@ -290,7 +326,7 @@ export function SFTPDownload(connectionID: string, remotePath: string, localPath
 
 export function SFTPReadDir(connectionID: string, path: string): $CancellablePromise<sftp$0.FileInfo[]> {
     return $Call.ByID(3242100799, connectionID, path).then(($result: any) => {
-        return $$createType24($result);
+        return $$createType28($result);
     });
 }
 
@@ -308,6 +344,10 @@ export function SFTPUpload(connectionID: string, localPath: string, remotePath: 
 
 export function SFTPWriteFileContent(connectionID: string, remotePath: string, content: string): $CancellablePromise<void> {
     return $Call.ByID(952444442, connectionID, remotePath, content);
+}
+
+export function SaveAIConfig(config: models$0.AIConfig): $CancellablePromise<void> {
+    return $Call.ByID(2588238620, config);
 }
 
 /**
@@ -330,6 +370,18 @@ export function SetApp(app: application$0.App | null): $CancellablePromise<void>
 
 export function SetGeoIPDownloadURL(url: string): $CancellablePromise<void> {
     return $Call.ByID(541456726, url);
+}
+
+export function SignOutChatGPT(): $CancellablePromise<void> {
+    return $Call.ByID(2767096603);
+}
+
+export function StartAIChat(requestID: string, messages: models$0.AIChatMessage[]): $CancellablePromise<void> {
+    return $Call.ByID(395102467, requestID, messages);
+}
+
+export function StartChatGPTLogin(): $CancellablePromise<void> {
+    return $Call.ByID(9271823);
 }
 
 export function StartLocalTerminal(): $CancellablePromise<string> {
@@ -402,25 +454,29 @@ export function WriteSSHConfigRaw(content: string): $CancellablePromise<void> {
 const $$createType0 = models$0.Connection.createFrom;
 const $$createType1 = $Create.Nullable($$createType0);
 const $$createType2 = models$0.PortForward.createFrom;
-const $$createType3 = $models.SSHConfigImportCandidate.createFrom;
-const $$createType4 = $Create.Array($$createType3);
-const $$createType5 = $models.ConnectionImportResult.createFrom;
-const $$createType6 = $Create.Array($$createType2);
-const $$createType7 = $Create.Array($$createType0);
-const $$createType8 = models$0.Group.createFrom;
-const $$createType9 = $Create.Array($$createType8);
-const $$createType10 = $models.LocalFileInfo.createFrom;
-const $$createType11 = $Create.Array($$createType10);
-const $$createType12 = models$0.ProxyConfig.createFrom;
+const $$createType3 = models$0.AIConfig.createFrom;
+const $$createType4 = $Create.Map($Create.Any, $Create.Any);
+const $$createType5 = $models.SSHConfigImportCandidate.createFrom;
+const $$createType6 = $Create.Array($$createType5);
+const $$createType7 = $models.ConnectionImportResult.createFrom;
+const $$createType8 = $Create.Array($$createType2);
+const $$createType9 = models$0.AIModelOption.createFrom;
+const $$createType10 = $Create.Array($$createType9);
+const $$createType11 = $Create.Array($$createType0);
+const $$createType12 = models$0.Group.createFrom;
 const $$createType13 = $Create.Array($$createType12);
-const $$createType14 = models$0.QuickCommand.createFrom;
+const $$createType14 = $models.LocalFileInfo.createFrom;
 const $$createType15 = $Create.Array($$createType14);
-const $$createType16 = $Create.Array($Create.Any);
-const $$createType17 = $models.SSHKeyInfo.createFrom;
-const $$createType18 = $Create.Array($$createType17);
-const $$createType19 = $models.SSHConfigEntry.createFrom;
-const $$createType20 = $Create.Array($$createType19);
-const $$createType21 = models$0.BatchScriptResult.createFrom;
+const $$createType16 = models$0.ProxyConfig.createFrom;
+const $$createType17 = $Create.Array($$createType16);
+const $$createType18 = models$0.QuickCommand.createFrom;
+const $$createType19 = $Create.Array($$createType18);
+const $$createType20 = $Create.Array($Create.Any);
+const $$createType21 = $models.SSHKeyInfo.createFrom;
 const $$createType22 = $Create.Array($$createType21);
-const $$createType23 = sftp$0.FileInfo.createFrom;
+const $$createType23 = $models.SSHConfigEntry.createFrom;
 const $$createType24 = $Create.Array($$createType23);
+const $$createType25 = models$0.BatchScriptResult.createFrom;
+const $$createType26 = $Create.Array($$createType25);
+const $$createType27 = sftp$0.FileInfo.createFrom;
+const $$createType28 = $Create.Array($$createType27);

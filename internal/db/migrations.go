@@ -65,6 +65,11 @@ func (db *DB) migrate() error {
 			remote_port INTEGER,
 			auto_start INTEGER DEFAULT 0
 		)`,
+		`CREATE TABLE IF NOT EXISTS app_settings (
+			key TEXT PRIMARY KEY,
+			value TEXT NOT NULL,
+			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+		)`,
 	}
 
 	for _, m := range migrations {

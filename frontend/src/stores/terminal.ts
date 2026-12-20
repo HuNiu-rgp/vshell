@@ -16,6 +16,8 @@ export interface TerminalTab {
   dirty?: boolean
   isRemote?: boolean
   editorMode?: EditorMode
+  monitorView?: 'overview' | 'processes'
+  monitorConnectionID?: string
   tooltip?: string
   connected?: boolean
 }

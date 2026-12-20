@@ -5,6 +5,8 @@ export type ThemeMode = 'light' | 'dark'
 export type LocaleCode = 'en' | 'zh-CN'
 
 export interface ShortcutMap {
+  quickConnect: string
+  quickScript: string
   newConnection: string
   newWindow: string
   closeTab: string
@@ -34,6 +36,8 @@ function loadJSON<T>(key: string, fallback: T): T {
 }
 
 const defaultShortcuts: ShortcutMap = {
+  quickConnect: 'CommandOrControl+D',
+  quickScript: 'CommandOrControl+K',
   newConnection: 'CommandOrControl+Shift+N',
   newWindow: 'CommandOrControl+L',
   closeTab: 'CommandOrControl+W',

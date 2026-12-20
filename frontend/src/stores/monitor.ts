@@ -31,6 +31,7 @@ export const useMonitorStore = defineStore('monitor', () => {
   const connectedSince = reactive<Map<string, number>>(new Map())
   const netConnProcesses = reactive<Map<string, NetConnProcess[]>>(new Map())
   const netHistory = reactive<Map<string, Map<string, NetHistoryPoint[]>>>(new Map())
+  const usageHistory = reactive(new Map<string, { ts: number; cpu: number; memory: number; rx: number; tx: number }[]>())
   let listenersRegistered = false
 
   function appendNetHistory(connectionID: string, ifaces: Record<string, { receive_bytes: number; transmit_bytes: number }>) {
@@ -77,6 +78,16 @@ export const useMonitorStore = defineStore('monitor', () => {
         s.cpu_cores = incoming.cpu_cores ?? s.cpu_cores
         s.hostname = incoming.hostname ?? s.hostname
         s.ip_addresses = incoming.ip_addresses ?? s.ip_addresses
+        const ts = Date.now()
+        let rx = 0, tx = 0
+        for (const io of Object.values(s.net_interfaces)) {
+          rx += io.receive_kbps
+          tx += io.transmit_kbps
+        }
+        if (!usageHistory.has(d.connectionID)) usageHistory.set(d.connectionID, [])
+        const points = usageHistory.get(d.connectionID)!
+        points.push({ ts, cpu: s.cpu_percent, memory: s.mem_percent, rx, tx })
+        while (points.length && points[0].ts < ts - 900000) points.shift()
       }
       // Append network history
       if (incoming?.net_interfaces) {
@@ -129,6 +140,7 @@ export const useMonitorStore = defineStore('monitor', () => {
     connectedSince.delete(connectionID)
     netConnProcesses.delete(connectionID)
     netHistory.delete(connectionID)
+    usageHistory.delete(connectionID)
 
     try {
       await StopMonitor(connectionID)
@@ -158,6 +170,7 @@ export const useMonitorStore = defineStore('monitor', () => {
     connectedSince,
     netConnProcesses,
     netHistory,
+    usageHistory,
     startMonitoring,
     stopMonitoring,
     getStats,

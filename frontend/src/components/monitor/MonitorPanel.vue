@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, ref, watch, nextTick, onBeforeUnmount, onMounted, h } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { NEmpty, NDataTable } from 'naive-ui'
+import { Call } from '@wailsio/runtime'
+import { NButton, NCard, NEmpty, NDataTable, NModal } from 'naive-ui'
+import MonitorDashboard from './MonitorDashboard.vue'
 import * as echarts from 'echarts'
 import IconCopy from '~icons/lucide/copy'
 import IconNetwork from '~icons/lucide/network'
@@ -22,6 +24,7 @@ interface NetIfaceRow {
 }
 
 const { t } = useI18n()
+const props = defineProps<{ connectionId?: string; view?: 'overview' | 'processes' }>()
 const monitorStore = useMonitorStore()
 const connectionStore = useConnectionStore()
 const terminalStore = useTerminalStore()
@@ -29,7 +32,12 @@ const layoutStore = useLayoutStore()
 
 const lastConnID = ref<string | null>(null)
 type DetailType = 'cpu' | 'memory' | 'disk' | 'network' | 'processes' | null
-const activeDetail = ref<DetailType>(null)
+const activeDetail = ref<DetailType>(props.view === 'processes' ? 'processes' : null)
+const showOverview = ref(false)
+const details = ref<Record<string, string> | null>(null)
+const loadingDetails = ref(false)
+let detailsRequest = 0
+const detailKeys = ['interfaces', 'logins', 'history', 'firewall'] as const
 
 // Network tab state
 const netTab = ref<'interface' | 'process'>('interface')
@@ -72,6 +80,7 @@ watch(rightPanelRef, (el) => {
 })
 
 const activeConnectionID = computed(() => {
+  if (props.connectionId) return props.connectionId
   const tab = terminalStore.tabs.find(t => t.id === terminalStore.activeTabID)
   const connID = tab?.connectionID ?? null
   if (connID) lastConnID.value = connID
@@ -92,10 +101,32 @@ const connName = computed(() => {
   return conn?.name || conn?.host || ''
 })
 
+watch([activeConnectionID, showOverview], () => {
+  detailsRequest++
+  details.value = null
+  loadingDetails.value = false
+}, { flush: 'sync' })
+
+async function loadDetails() {
+  const id = activeConnectionID.value
+  if (!id) return
+  const request = ++detailsRequest
+  loadingDetails.value = true
+  try {
+    const data = await Call.ByName('vshell/internal/app.AppService.GetMonitorDetails', id)
+    if (request === detailsRequest) details.value = data
+  } catch {
+    if (request === detailsRequest) details.value = {}
+  } finally {
+    if (request === detailsRequest) loadingDetails.value = false
+  }
+}
+
 const stats = computed(() => {
   if (!activeConnectionID.value) return null
   return monitorStore.getStats(activeConnectionID.value)
 })
+
 
 const netConns = computed(() => {
   if (!activeConnectionID.value) return []
@@ -112,7 +143,7 @@ function formatUptime(seconds: number): string {
   const days = Math.floor(seconds / 86400)
   const hours = Math.floor((seconds % 86400) / 3600)
   const minutes = Math.floor((seconds % 3600) / 60)
-  if (days > 0) return `${days}d ${hours}h`
+  if (days > 0) return `${days}d ${hours}h ${minutes}m`
   if (hours > 0) return `${hours}h ${minutes}m`
   return `${minutes}m`
 }
@@ -455,11 +486,46 @@ const swapPercent = computed(() => {
       <NEmpty :description="t('monitor.noConnection')" size="small" />
     </div>
     <template v-else-if="stats">
-      <!-- Header: connection name -->
-      <div class="px-3 py-2 shrink-0">
-        <span class="font-semibold text-[var(--font-size-base)]">{{ connName }}</span>
+      <div v-if="!props.view" class="px-3 py-2 shrink-0 flex items-center justify-between">
+        <span>{{ connName }}</span>
+        <NButton size="tiny" @click="showOverview = true">{{ t('monitor.overview') }}</NButton>
       </div>
-      <div class="flex-1 min-h-0 flex">
+      <component :is="props.view ? 'div' : NModal"
+        v-bind="props.view ? { class: 'flex-1 min-h-0' } : { show: showOverview, preset: 'card', title: connName, style: 'width:min(1150px,96vw)', contentStyle: 'padding:0;height:75vh', 'onUpdate:show': (value:boolean) => { showOverview=value } }">
+        <MonitorDashboard :key="activeConnectionID" :id="activeConnectionID" :initial="props.view || 'overview'" :stats="stats" :ports="netConns" :history="monitorStore.usageHistory.get(activeConnectionID) || []" :uptime="formatUptime(stats.uptime_seconds)">
+        <div class="metrics-grid metrics-host">
+          <NCard size="small" :title="t('monitor.systemInfo')">
+            <dl class="metrics-system">
+              <div><dt>{{ t('monitor.hostname') }}</dt><dd>{{ stats.hostname || '—' }}</dd></div>
+              <div><dt>{{ t('monitor.operatingSystem') }}</dt><dd>{{ stats.os || '—' }}</dd></div>
+              <div><dt>{{ t('monitor.kernelArchitecture') }}</dt><dd>{{ details ? details.system || t('monitor.unavailable') : '—' }}</dd></div>
+              <div><dt>{{ t('monitor.systemUptime') }}</dt><dd>{{ formatUptime(stats.uptime_seconds) }}</dd></div>
+            </dl>
+          </NCard>
+          <NCard size="small" :title="t('monitor.network')">
+            <div class="metrics-interfaces">
+            <div v-for="iface in netIfaceData" :key="iface.name" class="metrics-interface">
+              <strong>{{ iface.name }}</strong>
+              <span>↓ {{ formatKbps(iface.receive_kbps) }} · ↑ {{ formatKbps(iface.transmit_kbps) }}</span>
+            </div>
+            <div v-if="!netIfaceData.length">—</div>
+            </div>
+          </NCard>
+        </div>
+        <div class="metrics-section-header">
+          <h2 class="metrics-heading">{{ t('monitor.serverDetails') }}</h2>
+          <NButton size="small" :loading="loadingDetails" @click="loadDetails">{{ t('monitor.loadDetails') }}</NButton>
+        </div>
+        <p v-if="!details && !loadingDetails" class="metrics-hint">{{ t('monitor.detailsHint') }}</p>
+        <div v-if="details" class="metrics-grid">
+          <NCard v-for="key in detailKeys" :key="key" size="small" :title="t('monitor.detail.' + key)"
+            :class="{ 'metrics-wide': key === 'logins' || key === 'history' || key === 'firewall' }">
+            <pre class="metric-output">{{ details[key] === undefined ? t('monitor.unavailable') : details[key] || t('monitor.noRecords') }}</pre>
+          </NCard>
+        </div>
+        </MonitorDashboard>
+      </component>
+      <div v-if="!props.view" class="flex-1 min-h-0 flex">
         <!-- ===== Left Panel ===== -->
         <div class="w-[280px] shrink-0 min-w-0 px-3 py-2 flex flex-col gap-2 overflow-y-auto border-r border-[var(--border-color)]">
           <!-- Host info -->
@@ -719,3 +785,27 @@ const swapPercent = computed(() => {
     </div>
   </div>
 </template>
+
+<style scoped>
+.metrics-dashboard { max-width: 1440px; margin-inline: auto; padding: 4px; }
+.metrics-heading { margin: 0; font-size: 15px; font-weight: 650; color: var(--text-primary); }
+.metrics-resources { margin-top: 10px; }
+.metrics-host { margin-top: 12px; }
+.metrics-system { margin: 0; }
+.metrics-system > div { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 12px; padding: 6px 0; border-bottom: 1px solid var(--border-color); }
+.metrics-system > div:last-child { border-bottom: 0; }
+.metrics-system dt { color: var(--text-secondary); }
+.metrics-system dd { margin: 0; text-align: right; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.metrics-section-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 22px 0 10px; }
+.metrics-hint { margin: 0; color: var(--text-secondary); }
+.metric-output { max-height: 260px; overflow: auto; margin: 0; padding: 10px; background: var(--bg-primary); border-radius: var(--border-radius); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.metrics-interfaces { max-height: 156px; overflow: auto; }
+.metrics-interface { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 5px 0; border-bottom: 1px solid var(--border-color); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.metrics-interface:last-child { border-bottom: 0; }
+.metrics-wide { grid-column: 1 / -1; }
+.metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 12px;
+}
+</style>

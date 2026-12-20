@@ -27,6 +27,7 @@ type Monitor struct {
 	prevCPUCores map[int]CPUSample
 	prevNet      map[string]NetSample
 	osType       string
+	osDisplay    string
 	osDetected   bool
 	hostname     string
 	ipAddresses  []string
@@ -139,6 +140,14 @@ func (m *Monitor) sampleLoop(name string, interval time.Duration, fn func()) {
 }
 
 func (m *Monitor) sampleHostInfo() {
+	m.osDisplay = m.osType
+	if m.osType == "Linux" {
+		out, err := m.manager.ExecOnConnection(m.connectionID,
+			"for f in /etc/os-release /usr/lib/os-release; do if [ -r \"$f\" ]; then awk '/^PRETTY_NAME=/{sub(/^PRETTY_NAME=/,\"\"); sub(/^\"/,\"\"); sub(/\"$/,\"\"); print; exit}' \"$f\"; break; fi; done")
+		if name := strings.TrimSpace(out); err == nil && name != "" {
+			m.osDisplay = name
+		}
+	}
 	// Hostname
 	out, err := m.manager.ExecOnConnection(m.connectionID, "hostname 2>/dev/null")
 	if err == nil {
@@ -172,7 +181,7 @@ func (m *Monitor) sampleHostInfo() {
 
 func (m *Monitor) sampleCPUMemNet() {
 	stats := &SystemStats{
-		OS:          m.osType,
+		OS:          m.osDisplay,
 		Hostname:    m.hostname,
 		IPAddresses: m.ipAddresses,
 	}

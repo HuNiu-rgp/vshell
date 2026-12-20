@@ -10,6 +10,8 @@ export const useLayoutStore = defineStore('layout', () => {
 
   const activeBottomTool = ref<BottomTool | null>(null)
   const bottomPanelHeight = ref(300)
+  const aiChatVisible = ref(false)
+  const aiChatWidth = ref(400)
 
   const bottomAnyVisible = computed(() => activeBottomTool.value !== null)
 
@@ -33,15 +35,27 @@ export const useLayoutStore = defineStore('layout', () => {
     bottomPanelHeight.value = h
   }
 
+  function toggleAIChat() {
+    aiChatVisible.value = !aiChatVisible.value
+  }
+
+  function setAIChatWidth(w: number) {
+    aiChatWidth.value = w
+  }
+
   return {
     activeSidebar,
     sidebarWidth,
     activeBottomTool,
     bottomPanelHeight,
+    aiChatVisible,
+    aiChatWidth,
     bottomAnyVisible,
     setSidebar,
     setSidebarWidth,
     toggleBottomTool,
     setBottomPanelHeight,
+    toggleAIChat,
+    setAIChatWidth,
   }
 })

@@ -21,6 +21,7 @@ import {
 import { AuthType, ConnectionForm } from '../../bindings/vshell/internal/models/models'
 import type { Connection, Group } from '../types'
 import { useMonitorStore } from './monitor'
+import { useAIChatStore } from './aiChat'
 
 export { AuthType }
 
@@ -173,6 +174,7 @@ export const useConnectionStore = defineStore('connection', () => {
 
   async function removeConnection(id: string) {
     await DeleteConnection(id)
+    useAIChatStore().removeSession(id)
     await loadConnections()
   }
 

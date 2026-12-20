@@ -16,6 +16,12 @@ import {
   SetGeoIPDownloadURL,
   UpdateGeoIPDatabase,
   WriteLocalFileContent,
+  GetAIConfig,
+  SaveAIConfig,
+  ClearAIAPIKey,
+  StartChatGPTLogin,
+  SignOutChatGPT,
+  ListChatGPTModels,
 } from '../../../bindings/vshell/internal/app/appservice'
 import type { ClientSettingsData, ShortcutMap } from '../../stores/settings'
 
@@ -29,6 +35,17 @@ const geoIPDownloadURL = ref('')
 const updatingGeoIP = ref(false)
 const transferringSettings = ref(false)
 const lastSavedGeoIPDownloadURL = ref('')
+const aiAPIKey = ref('')
+const aiAPIKeySet = ref(false)
+const aiAuthMode = ref<'chatgpt' | 'api_key'>('chatgpt')
+const chatGPTConnected = ref(false)
+const chatGPTEmail = ref('')
+const chatGPTPlanEnabled = ref(false)
+const chatGPTModels = ref<{ label: string; value: string }[]>([])
+const chatGPTLoggingIn = ref(false)
+const aiBaseURL = ref('https://api.openai.com/v1')
+const aiModel = ref('gpt-5-mini')
+const savingAI = ref(false)
 let geoIPSaveTimer: ReturnType<typeof setTimeout> | null = null
 
 const clientSettingsExportType = 'vshell-client-settings'
@@ -76,7 +93,14 @@ const terminalFonts = [
   { label: 'Noto Sans Mono', value: '"Noto Sans Mono", Menlo, monospace' },
 ]
 
+const aiAuthModeOptions = computed(() => [
+  { label: t('settings.aiUseChatGPT'), value: 'chatgpt' },
+  { label: t('settings.aiUseAPIKey'), value: 'api_key' },
+])
+
 const shortcutActions: { key: keyof ShortcutMap; label: string }[] = [
+  { key: 'quickConnect', label: 'connection.quickConnect' },
+  { key: 'quickScript', label: 'snippets.quick' },
   { key: 'newConnection', label: 'settings.shortcutNewConnection' },
   { key: 'newWindow', label: 'settings.shortcutNewWindow' },
   { key: 'closeTab', label: 'settings.shortcutCloseTab' },
@@ -85,6 +109,32 @@ const shortcutActions: { key: keyof ShortcutMap; label: string }[] = [
   { key: 'focusTerminal', label: 'settings.shortcutFocusTerminal' },
 ]
 
+const mac = navigator.platform.includes('Mac')
+const fixedShortcuts = [
+  ['openSettings', 'CommandOrControl+,'],
+  ['tabNumber', 'CommandOrControl+1–9'],
+  ['saveFile', 'CommandOrControl+S'],
+  ...(mac ? [['localFolder', '⌘+F']] : []),
+  ['localWord', 'Alt+← / →'],
+  ['resultMove', '↑ / ↓'],
+  ['resultChoose', 'Enter'],
+  ['dismiss', 'Esc'],
+  ['clearSearch', 'Esc'],
+  ['editGroup', 'Enter / Esc'],
+  ['confirmConfig', 'Enter'],
+  ['saveScript', 'Enter'],
+  ['rename', 'Enter'],
+  ['aiSend', 'Enter'],
+  ['aiLine', 'Shift+Enter'],
+  ['selectFiles', 'CommandOrControl+Click'],
+  ['editPath', 'Enter / Esc'],
+  ['cancelDrag', 'Esc'],
+  ['cutCopyPaste', 'CommandOrControl+X / C / V'],
+  ['selectAll', 'CommandOrControl+A'],
+  ['undo', 'CommandOrControl+Z'],
+  ['redo', navigator.platform.includes('Win') ? 'Ctrl+Y' : 'CommandOrControl+Shift+Z'],
+  ...(mac ? [['hideApp', '⌘+H'], ['hideOthers', '⌘+Alt+H'], ['quit', '⌘+Q']] : []),
+]
 const capturingKey = ref<keyof ShortcutMap | null>(null)
 let stopShortcutCapture: (() => void) | null = null
 
@@ -120,6 +170,17 @@ function onKeyCapture(e: KeyboardEvent) {
 
   const combo = comboFromKeyboardEvent(e)
   if (combo) {
+    if ((capturingKey.value === 'quickConnect' || capturingKey.value === 'quickScript') &&
+        !e.metaKey && !e.ctrlKey && !e.altKey && !/^F\d+$/.test(e.key)) {
+      message.warning(t('settings.shortcutModifier'))
+      stopCapture()
+      return
+    }
+    if (Object.entries(settings.shortcuts).some(([key, value]) => key !== capturingKey.value && value === combo)) {
+      message.warning(t('settings.shortcutConflict'))
+      stopCapture()
+      return
+    }
     settings.setShortcut(capturingKey.value, combo)
     stopCapture()
   }
@@ -150,15 +211,109 @@ watch(
   async (visible) => {
     if (!visible) return
     try {
-      const url = await GetGeoIPDownloadURL()
+      const [url, aiConfig] = await Promise.all([GetGeoIPDownloadURL(), GetAIConfig()])
       lastSavedGeoIPDownloadURL.value = url
       geoIPDownloadURL.value = url
+      await applyAIConfig(aiConfig)
     } catch (e: any) {
       message.error(t('settings.geoipLoadFailed', { error: e }))
     }
   },
   { immediate: true },
 )
+
+async function applyAIConfig(aiConfig: Awaited<ReturnType<typeof GetAIConfig>>) {
+  aiAPIKey.value = ''
+  aiAPIKeySet.value = aiConfig.api_key_set
+  aiAuthMode.value = aiConfig.auth_mode === 'api_key' ? 'api_key' : 'chatgpt'
+  chatGPTConnected.value = aiConfig.chatgpt_connected
+  chatGPTEmail.value = aiConfig.chatgpt_email || ''
+  chatGPTPlanEnabled.value = aiConfig.chatgpt_plan_enabled
+  aiBaseURL.value = aiConfig.base_url
+  aiModel.value = aiConfig.model
+  chatGPTModels.value = []
+  if (chatGPTConnected.value) {
+    try {
+      chatGPTModels.value = (await ListChatGPTModels()).map(item => ({ label: item.label, value: item.value }))
+      if (chatGPTModels.value.length && !chatGPTModels.value.some(item => item.value === aiModel.value)) {
+        aiModel.value = chatGPTModels.value[0].value
+      }
+    } catch (e) {
+      console.warn('Failed to load ChatGPT models:', e)
+    }
+  }
+}
+
+async function connectChatGPT() {
+  chatGPTLoggingIn.value = true
+  try {
+    await StartChatGPTLogin()
+    await applyAIConfig(await GetAIConfig())
+    aiAuthMode.value = 'chatgpt'
+    await SaveAIConfig(currentAIConfig())
+    message.success(t('settings.aiChatGPTConnected'))
+  } catch (e: any) {
+    try { await applyAIConfig(await GetAIConfig()) } catch {}
+    message.error(t('settings.aiChatGPTLoginFailed', { error: e?.message || e }))
+  } finally {
+    chatGPTLoggingIn.value = false
+  }
+}
+
+function currentAIConfig() {
+  return {
+    auth_mode: aiAuthMode.value,
+    api_key_set: aiAPIKeySet.value,
+    api_key: aiAPIKey.value,
+    base_url: aiBaseURL.value,
+    model: aiModel.value,
+    chatgpt_connected: chatGPTConnected.value,
+    chatgpt_email: chatGPTEmail.value,
+    chatgpt_plan_enabled: chatGPTPlanEnabled.value,
+  }
+}
+
+async function disconnectChatGPT() {
+  chatGPTLoggingIn.value = true
+  try {
+    await SignOutChatGPT()
+    await applyAIConfig(await GetAIConfig())
+    message.success(t('settings.aiChatGPTDisconnected'))
+  } catch (e: any) {
+    try { await applyAIConfig(await GetAIConfig()) } catch {}
+    message.error(t('settings.aiChatGPTLoginFailed', { error: e?.message || e }))
+  } finally {
+    chatGPTLoggingIn.value = false
+  }
+}
+
+async function saveAISettings() {
+  savingAI.value = true
+  try {
+    await SaveAIConfig(currentAIConfig())
+    aiAPIKeySet.value = aiAPIKeySet.value || !!aiAPIKey.value.trim()
+    aiAPIKey.value = ''
+    message.success(t('settings.aiSaved'))
+  } catch (e: any) {
+    message.error(t('settings.aiSaveFailed', { error: e?.message || e }))
+  } finally {
+    savingAI.value = false
+  }
+}
+
+async function clearAIKey() {
+  savingAI.value = true
+  try {
+    await ClearAIAPIKey()
+    aiAPIKey.value = ''
+    aiAPIKeySet.value = false
+    message.success(t('settings.aiKeyCleared'))
+  } catch (e: any) {
+    message.error(t('settings.aiSaveFailed', { error: e?.message || e }))
+  } finally {
+    savingAI.value = false
+  }
+}
 
 watch(geoIPDownloadURL, (url) => {
   if (!props.show || url === lastSavedGeoIPDownloadURL.value) return
@@ -375,9 +530,79 @@ async function importClientSettings() {
         </NSpace>
       </NTabPane>
 
+      <!-- AI Tab -->
+      <NTabPane :name="t('settings.aiAssistant')">
+        <NSpace vertical :size="16" style="padding: 8px 0">
+          <NFormItem :label="t('settings.aiAuthMode')" label-placement="top" :show-feedback="false">
+            <NSelect v-model:value="aiAuthMode" :options="aiAuthModeOptions" />
+          </NFormItem>
+
+          <template v-if="aiAuthMode === 'chatgpt'">
+            <div class="ai-account-card">
+              <template v-if="chatGPTConnected">
+                <div class="min-w-0">
+                  <div class="font-semibold text-[var(--text-primary)]">{{ t('settings.aiUsingChatGPTPlan') }}</div>
+                  <div class="text-[12px] text-[var(--text-secondary)] mt-1 truncate">{{ chatGPTEmail }}</div>
+                </div>
+                <NButton secondary type="error" :loading="chatGPTLoggingIn" @click="disconnectChatGPT">
+                  {{ t('settings.aiSignOut') }}
+                </NButton>
+              </template>
+              <template v-else>
+                <div class="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+                  {{ t('settings.aiChatGPTHint') }}
+                </div>
+                <NButton type="primary" :loading="chatGPTLoggingIn" @click="connectChatGPT">
+                  {{ t('settings.aiContinueChatGPT') }}
+                </NButton>
+              </template>
+            </div>
+          </template>
+
+          <template v-else>
+          <NFormItem :label="t('settings.aiAPIKey')" label-placement="top" :show-feedback="false">
+            <div class="flex gap-2 w-full">
+              <NInput
+                v-model:value="aiAPIKey"
+                type="password"
+                show-password-on="click"
+                :placeholder="aiAPIKeySet ? t('settings.aiKeySavedPlaceholder') : 'sk-...'"
+              />
+              <NButton v-if="aiAPIKeySet" secondary type="error" :loading="savingAI" @click="clearAIKey">
+                {{ t('settings.aiClearKey') }}
+              </NButton>
+            </div>
+          </NFormItem>
+          <NFormItem :label="t('settings.aiBaseURL')" label-placement="top" :show-feedback="false">
+            <NInput v-model:value="aiBaseURL" placeholder="https://api.openai.com/v1" />
+          </NFormItem>
+          </template>
+
+          <NFormItem :label="t('settings.aiModel')" label-placement="top" :show-feedback="false">
+            <NSelect
+              v-if="aiAuthMode === 'chatgpt' && chatGPTModels.length"
+              v-model:value="aiModel"
+              :options="chatGPTModels"
+              filterable
+            />
+            <NInput v-else v-model:value="aiModel" placeholder="gpt-5-mini" />
+          </NFormItem>
+          <div class="text-[12px] text-[var(--text-secondary)] leading-relaxed">
+            {{ aiAuthMode === 'chatgpt' ? t('settings.aiChatGPTSecurityHint') : t('settings.aiSecurityHint') }}
+          </div>
+          <NButton type="primary" :loading="savingAI" @click="saveAISettings">
+            {{ t('settings.aiSave') }}
+          </NButton>
+        </NSpace>
+      </NTabPane>
+
       <!-- Shortcuts Tab -->
       <NTabPane :name="t('settings.shortcuts')">
-        <NSpace vertical :size="10" style="padding: 8px 0" data-shortcut-scope="settings" @keydown="onKeyCapture">
+        <NSpace vertical :size="10" style="padding: 8px 10px 8px 0; max-height: 55vh; overflow-y: auto" data-shortcut-scope="settings" @keydown="onKeyCapture">
+          <div class="flex items-center justify-between">
+            <strong>{{ t('settings.editableShortcuts') }}</strong>
+            <NButton size="tiny" @click="settings.resetShortcuts">{{ t('settings.resetShortcuts') }}</NButton>
+          </div>
           <div v-for="s in shortcutActions" :key="s.key" class="flex items-center justify-between">
             <span class="text-[var(--font-size-base)] text-[var(--text-primary)]">{{ t(s.label) }}</span>
             <button
@@ -389,7 +614,11 @@ async function importClientSettings() {
               <template v-else>{{ formatCombo(settings.shortcuts[s.key]) }}</template>
             </button>
           </div>
-          <NButton size="tiny" @click="settings.resetShortcuts">{{ t('settings.resetShortcuts') }}</NButton>
+          <div class="pt-3 mt-2 border-t border-[var(--border-color)]"><strong>{{ t('settings.fixedShortcuts') }}</strong></div>
+          <div v-for="[key, combo] in fixedShortcuts" :key="key" class="flex items-center justify-between gap-3">
+            <span>{{ t('settings.keys.' + key) }}</span>
+            <kbd class="font-mono text-[var(--text-secondary)] whitespace-nowrap">{{ formatCombo(combo).replace('Click', t('settings.keys.click')) }}</kbd>
+          </div>
         </NSpace>
       </NTabPane>
     </NTabs>
@@ -484,6 +713,17 @@ async function importClientSettings() {
   color: var(--text-secondary);
   font-size: var(--font-size-base);
   font-variant-numeric: tabular-nums;
+}
+
+.ai-account-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-tertiary);
 }
 
 @media (max-width: 720px) {
